@@ -5,6 +5,8 @@ import {
   renderExpedienteModal,
 } from '../views/trabajadoresView.js';
 import { trabajadoresService } from '../services/trabajadoresService.js';
+import { asistenciaService } from '../services/asistenciaService.js';
+import { documentosService } from '../services/documentosService.js';
 import { store } from '../utils/Store.js';
 import { toast } from '../utils/Toast.js';
 import { debounce, todayISO, escapeHTML, calcularHorasTrabajador } from '../utils/helpers.js';
@@ -44,7 +46,7 @@ export async function trabajadoresController(container) {
     tbody.querySelectorAll('.btnExpediente').forEach((btn) => {
       btn.addEventListener('click', () => {
         const t = currentTrabajadores.find((worker) => worker.id === btn.dataset.id);
-        if (t) openExpedienteModal(t);
+        if (t) openExpedienteModal(t).catch((error) => toast(error.message || 'No se pudo cargar el expediente', 'danger'));
       });
     });
     tbody.querySelectorAll('.btnEditar').forEach((btn) => {
@@ -259,7 +261,7 @@ async function refreshTable() {
   tbody.querySelectorAll('.btnExpediente').forEach((btn) => {
     btn.addEventListener('click', () => {
       const t = currentTrabajadores.find((worker) => worker.id === btn.dataset.id);
-      if (t) openExpedienteModal(t);
+      if (t) openExpedienteModal(t).catch((error) => toast(error.message || 'No se pudo cargar el expediente', 'danger'));
     });
   });
   tbody.querySelectorAll('.btnEditar').forEach((btn) => {
@@ -276,21 +278,24 @@ async function refreshTable() {
   });
 }
 
-function openExpedienteModal(trabajador) {
+async function openExpedienteModal(trabajador) {
   if (expedienteModalInstance) {
     expedienteModalInstance.hide();
     const existing = document.getElementById('expedienteModal');
     if (existing) existing.remove();
   }
 
-  const { documentos, asistencia } = store.get();
-  const contrato = documentos.find((d) => d.trabajadorId === trabajador.id) || null;
-  const asistencias = asistencia
-    .filter((a) => a.trabajadorId === trabajador.id)
+  const [contratos, historial] = await Promise.all([
+    documentosService.getByTrabajador(trabajador.id),
+    asistenciaService.getHistorial({ q: trabajador.dni }),
+  ]);
+  const contrato = contratos[0] || null;
+  const asistencias = historial
+    .filter((record) => record.trabajadorId === trabajador.id)
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
 
   const diasRegistrados = asistencias.length;
-  const totalHoras = calcularHorasTrabajador(asistencia, trabajador.id);
+  const totalHoras = calcularHorasTrabajador(asistencias, trabajador.id);
   const puntuales = asistencias.filter((a) => a.horaEntrada && a.horaEntrada <= '07:15').length;
   const puntualidad = diasRegistrados > 0 ? Math.round((puntuales / diasRegistrados) * 100) : 0;
   const tardanzas = asistencias.filter((a) => a.horaEntrada && a.horaEntrada > '07:15').length;
