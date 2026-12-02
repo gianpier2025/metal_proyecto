@@ -16,6 +16,7 @@ let selectedFile = null;
 let modalInstance = null;
 let viewerModalInstance = null;
 let nuevoContratoModalInstance = null;
+let pendingNuevoContratoOpen = null;
 let viewerFileUrl = null;
 
 export async function documentosController(container) {
@@ -324,18 +325,19 @@ async function refreshDocs() {
   });
 }
 
-async function openNuevoContratoModal() {
-  if (nuevoContratoModalInstance) {
-    nuevoContratoModalInstance.hide();
-    const existing = document.getElementById('nuevoContratoModal');
-    if (existing) existing.remove();
-  }
+function openNuevoContratoModal() {
+  if (nuevoContratoModalInstance) return Promise.resolve();
+  if (pendingNuevoContratoOpen) return pendingNuevoContratoOpen;
+  pendingNuevoContratoOpen = createNuevoContratoModal()
+    .finally(() => { pendingNuevoContratoOpen = null; });
+  return pendingNuevoContratoOpen;
+}
 
+async function createNuevoContratoModal() {
   const trabajadores = await trabajadoresService.getAll();
-  const trabajadoresVigentes = trabajadores.filter((t) => t.estado !== 'Inactivo');
 
   const wrapper = document.createElement('div');
-  wrapper.innerHTML = renderNuevoContratoModal(trabajadoresVigentes);
+  wrapper.innerHTML = renderNuevoContratoModal(trabajadores);
   document.body.appendChild(wrapper.firstElementChild);
 
   const modalEl = document.getElementById('nuevoContratoModal');
@@ -348,6 +350,41 @@ async function openNuevoContratoModal() {
     modalEl.remove();
     nuevoContratoModalInstance = null;
     uploadedFile = null;
+  });
+
+  const selectTrabajador = document.getElementById('ncTrabajador');
+  const btnActualizarTrabajadores = document.getElementById('btnActualizarTrabajadores');
+  btnActualizarTrabajadores?.addEventListener('click', async () => {
+    const previousId = selectTrabajador.value;
+    btnActualizarTrabajadores.disabled = true;
+    btnActualizarTrabajadores.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Actualizando...';
+    try {
+      const latestWorkers = await trabajadoresService.getAll();
+      const activeWorkers = latestWorkers.filter((worker) => String(worker.estado || '').trim().toLocaleLowerCase() !== 'inactivo');
+      selectTrabajador.replaceChildren(new Option(
+        activeWorkers.length ? 'Seleccione un trabajador...' : 'No hay trabajadores activos disponibles', ''
+      ));
+      [...latestWorkers]
+        .sort((a, b) => `${a.apellidos} ${a.nombres}`.localeCompare(`${b.apellidos} ${b.nombres}`, 'es'))
+        .forEach((worker) => {
+          const inactive = String(worker.estado || '').trim().toLocaleLowerCase() === 'inactivo';
+          const option = new Option(
+            `${worker.nombres} ${worker.apellidos} · DNI ${worker.dni} (${worker.cargo})${inactive ? ' · Inactivo' : ''}`,
+            worker.id,
+          );
+          option.disabled = inactive;
+          selectTrabajador.add(option);
+        });
+      if (activeWorkers.some((worker) => worker.id === previousId)) selectTrabajador.value = previousId;
+      const saveButton = document.getElementById('btnGuardarNuevoContrato');
+      if (saveButton) saveButton.disabled = activeWorkers.length === 0;
+      document.getElementById('ncTrabajadorFeedback').textContent = `${activeWorkers.length} trabajador(es) disponible(s).`;
+    } catch (error) {
+      toast(error.message || 'No se pudo actualizar la lista de trabajadores', 'danger');
+    } finally {
+      btnActualizarTrabajadores.disabled = false;
+      btnActualizarTrabajadores.innerHTML = '<i class="bi bi-arrow-clockwise"></i><span class="visually-hidden">Actualizar lista de trabajadores</span>';
+    }
   });
 
   const dropZone = document.getElementById('ncDropZone');
@@ -372,7 +409,10 @@ async function openNuevoContratoModal() {
     dropZone.style.background = 'rgba(26,135,84,0.06)';
   }
 
-  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('click', (event) => {
+    if (event.target === fileInput) return;
+    fileInput.click();
+  });
   fileInput.addEventListener('change', (e) => {
     if (e.target.files.length) selectPdf(e.target.files[0]);
   });
@@ -390,7 +430,9 @@ async function openNuevoContratoModal() {
   });
 
   const btnGuardar = document.getElementById('btnGuardarNuevoContrato');
+  let isSubmitting = false;
   btnGuardar.addEventListener('click', async () => {
+    if (isSubmitting) return;
     const selTrabajador = document.getElementById('ncTrabajador');
     const inputInicio = document.getElementById('ncFechaInicio');
     const inputVenc = document.getElementById('ncFechaVencimiento');
@@ -419,6 +461,7 @@ async function openNuevoContratoModal() {
 
     if (!valid) return;
 
+    isSubmitting = true;
     btnGuardar.disabled = true;
     btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Registrando...';
 
@@ -439,6 +482,7 @@ async function openNuevoContratoModal() {
         nuevoContratoModalInstance.hide();
         await refreshDocs();
       } else {
+        isSubmitting = false;
         toast(error.message || 'No se pudo registrar el contrato', 'danger');
         btnGuardar.disabled = false;
         btnGuardar.innerHTML = '<i class="bi bi-check-lg me-1"></i> Registrar Contrato';

@@ -54,8 +54,8 @@ export const asistenciaService = {
     return apiRequest(`/asistencias/pagos${suffix}`);
   },
 
-  async exportPagos() {
-    const { pagos } = await this.getPagosEstimados();
+  async exportPagos(filtros = {}) {
+    const { pagos } = await this.getPagosEstimados(filtros);
     return pagos.map((payment) => ({
       Trabajador: `${payment.trabajador.nombres} ${payment.trabajador.apellidos}`,
       DNI: payment.trabajador.dni,

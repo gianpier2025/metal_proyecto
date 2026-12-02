@@ -239,11 +239,13 @@ export function renderUploadModal(contrato) {
 }
 
 export function renderNuevoContratoModal(trabajadores = []) {
-  const trabajadorOptions = trabajadores
-    .map(
-      (t) =>
-        `<option value="${t.id}">${escapeHTML(t.nombres)} ${escapeHTML(t.apellidos)} · DNI ${escapeHTML(t.dni)} (${escapeHTML(t.cargo)})</option>`
-    )
+  const activos = trabajadores.filter((t) => String(t.estado || '').trim().toLocaleLowerCase() !== 'inactivo');
+  const trabajadorOptions = [...trabajadores]
+    .sort((a, b) => `${a.apellidos} ${a.nombres}`.localeCompare(`${b.apellidos} ${b.nombres}`, 'es'))
+    .map((t) => {
+      const inactive = String(t.estado || '').trim().toLocaleLowerCase() === 'inactivo';
+      return `<option value="${escapeHTML(t.id)}" ${inactive ? 'disabled' : ''}>${escapeHTML(t.nombres)} ${escapeHTML(t.apellidos)} · DNI ${escapeHTML(t.dni)} (${escapeHTML(t.cargo)})${inactive ? ' · Inactivo' : ''}</option>`;
+    })
     .join('');
 
   return `
@@ -265,10 +267,14 @@ export function renderNuevoContratoModal(trabajadores = []) {
               <div class="mb-3">
                 <label class="db-form-label" for="ncTrabajador">Trabajador *</label>
                 <select class="form-select db-form-control" id="ncTrabajador" required>
-                  <option value="">Seleccione un trabajador...</option>
+                  <option value="">${activos.length ? 'Seleccione un trabajador...' : 'No hay trabajadores activos disponibles'}</option>
                   ${trabajadorOptions}
                 </select>
                 <div class="invalid-feedback">Seleccione un trabajador</div>
+                <div class="d-flex justify-content-between align-items-center mt-1">
+                  <small class="text-muted" id="ncTrabajadorFeedback">${activos.length} trabajador(es) disponible(s).</small>
+                  <button type="button" class="btn btn-sm btn-link text-decoration-none p-0" id="btnActualizarTrabajadores" aria-label="Actualizar lista de trabajadores"><i class="bi bi-arrow-clockwise"></i><span class="visually-hidden">Actualizar lista de trabajadores</span></button>
+                </div>
               </div>
 
               <div class="mb-3">
@@ -308,7 +314,7 @@ export function renderNuevoContratoModal(trabajadores = []) {
 
           <div class="modal-footer border-0 pt-0 px-4 pb-3">
             <button type="button" class="btn btn-sm btn-db-outline px-3" data-bs-dismiss="modal">Cancelar</button>
-            <button type="button" class="btn btn-sm btn-db-primary px-3" id="btnGuardarNuevoContrato">
+            <button type="button" class="btn btn-sm btn-db-primary px-3" id="btnGuardarNuevoContrato" ${activos.length ? '' : 'disabled'}>
               <i class="bi bi-check-lg me-1"></i> Registrar Contrato
             </button>
           </div>

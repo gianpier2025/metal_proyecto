@@ -32,7 +32,7 @@ router.get('/resumen', asyncHandler(async (req, res) => {
          count(*) filter (where t.estado = 'Activo')::int as total_activos,
          count(a.id) filter (where t.estado = 'Activo')::int as presentes,
          count(a.id) filter (where t.estado = 'Activo' and a.hora_salida is not null)::int as con_salida,
-         count(a.id) filter (where t.estado = 'Activo' and a.hora_entrada <= time '07:15')::int as puntuales
+         count(a.id) filter (where t.estado = 'Activo' and a.hora_entrada <= time '08:00')::int as puntuales
        from public.trabajadores t
        left join public.asistencias a on a.trabajador_id = t.id and a.fecha = $1`, [date]
     );
@@ -131,7 +131,8 @@ router.get('/pagos', asyncHandler(async (req, res) => {
   });
   const pagos = rows.map((row) => {
     const salarioBase = Number(row.salario_base);
-    const tarifaHora = Number(row.tarifa_por_hora);
+    const tarifaRegistrada = Number(row.tarifa_por_hora);
+    const tarifaHora = tarifaRegistrada > 0 ? tarifaRegistrada : salarioBase / 240;
     const horasAcumuladas = Number(row.horas_acumuladas);
     return {
       trabajador: { id: row.id, dni: row.dni, nombres: row.nombres, apellidos: row.apellidos },

@@ -19,7 +19,7 @@ function resumirAsistencia(trabajadores, registros) {
   const activos = trabajadores.filter((worker) => worker.estado === 'Activo');
   const activosIds = new Set(activos.map((worker) => worker.id));
   const presentes = registros.filter((record) => activosIds.has(record.trabajadorId));
-  const puntuales = presentes.filter((record) => record.horaEntrada && record.horaEntrada <= '07:15').length;
+  const puntuales = presentes.filter((record) => record.horaEntrada && record.horaEntrada.slice(0, 5) <= '08:00').length;
   return {
     totalActivos: activos.length,
     presentes: presentes.length,
@@ -44,6 +44,12 @@ export async function asistenciaController(container) {
   trabajadoresVisibles = trabajadores.filter((t) => t.estado !== 'Inactivo');
 
   renderAsistenciaView(container, resumirAsistencia(trabajadores, registrosHoy), registrosHoy, selectedDate);
+  const [anio, mes] = selectedDate.split('-').map(Number);
+  const fechaInicioMes = `${anio}-${String(mes).padStart(2, '0')}-01`;
+  const ultimoDiaMes = new Date(anio, mes, 0).getDate();
+  const fechaFinMes = `${anio}-${String(mes).padStart(2, '0')}-${String(ultimoDiaMes).padStart(2, '0')}`;
+  document.getElementById('pagosDesde').value = fechaInicioMes;
+  document.getElementById('pagosHasta').value = fechaFinMes;
   renderListaAsistencia('listaAsistencia', trabajadoresVisibles, registrosMap);
   bindAttendanceActions();
   bindDatePicker();
@@ -51,6 +57,7 @@ export async function asistenciaController(container) {
   bindTabs();
   bindSearch();
   bindExportPagos();
+  bindFiltroPagos();
   bindHistorialControls();
 }
 
@@ -100,7 +107,7 @@ async function loadPagos() {
 
   tbody.innerHTML = '<tr><td colspan="7" class="text-center py-3"><span class="spinner-border spinner-border-sm text-primary"></span> Calculando...</td></tr>';
   try {
-    pagosData = await asistenciaService.getPagosEstimados();
+    pagosData = await asistenciaService.getPagosEstimados(readPagosFiltros());
     renderTablaPagos(tbody, tfoot, emptyEl, pagosData);
   } catch (error) {
     pagosData = null;
@@ -108,6 +115,42 @@ async function loadPagos() {
     emptyEl.classList.remove('d-none');
     toast(error.message || 'No se pudieron cargar los pagos', 'danger');
   }
+}
+
+function readPagosFiltros() {
+  return {
+    desde: document.getElementById('pagosDesde')?.value || '',
+    hasta: document.getElementById('pagosHasta')?.value || '',
+  };
+}
+
+function validarPagosFiltros({ desde, hasta }) {
+  const desdeInput = document.getElementById('pagosDesde');
+  const hastaInput = document.getElementById('pagosHasta');
+  desdeInput?.classList.remove('is-invalid');
+  hastaInput?.classList.remove('is-invalid');
+  if (!desde || !hasta) {
+    if (!desde) desdeInput?.classList.add('is-invalid');
+    if (!hasta) hastaInput?.classList.add('is-invalid');
+    toast('Selecciona las dos fechas del periodo', 'warning');
+    return false;
+  }
+  if (desde > hasta) {
+    desdeInput?.classList.add('is-invalid');
+    hastaInput?.classList.add('is-invalid');
+    toast('La fecha inicial no puede ser posterior a la fecha final', 'warning');
+    return false;
+  }
+  return true;
+}
+
+function bindFiltroPagos() {
+  document.getElementById('btnAplicarFiltroPagos')?.addEventListener('click', async () => {
+    const filtros = readPagosFiltros();
+    if (!validarPagosFiltros(filtros)) return;
+    pagosData = null;
+    await loadPagos();
+  });
 }
 
 function bindSearch() {
@@ -128,10 +171,12 @@ function bindExportPagos() {
   const btn = document.getElementById('btnExportPagos');
   if (!btn) return;
   btn.addEventListener('click', async () => {
+    const filtros = readPagosFiltros();
+    if (!validarPagosFiltros(filtros)) return;
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Generando...';
     try {
-      const data = await asistenciaService.exportPagos();
+      const data = await asistenciaService.exportPagos(filtros);
       downloadCSV(data, 'pagos_estimados_db.csv');
       toast('Reporte de pagos exportado', 'success');
     } catch (err) {
@@ -173,6 +218,7 @@ function bindAttendanceActions() {
       try {
         await asistenciaService.marcar(id, 'salida', selectedDate);
         toast(`Salida registrada: ${trabajador?.nombres || ''} ${trabajador?.apellidos || ''}`.trim(), 'primary');
+        pagosData = null;
         await refreshRegistros();
       } catch (error) {
         toast(error.message || 'No se pudo registrar la salida', 'danger');
@@ -190,6 +236,7 @@ function bindAttendanceActions() {
         await asistenciaService.deshacerRegistro(registroId, campo);
         const campoLabel = campo === 'horaEntrada' ? 'Entrada' : 'Salida';
         toast(`${campoLabel} deshecha`, 'warning');
+        if (campo === 'horaSalida') pagosData = null;
         await refreshRegistros();
       } catch (error) {
         toast(error.message || 'No se pudo deshacer el registro', 'danger');
@@ -247,6 +294,7 @@ function openEditarHoraModal(registroId, campo, horaActual) {
       await asistenciaService.corregirRegistro(registroId, campo, nuevaHora);
       const campoLabel = campo === 'horaEntrada' ? 'Entrada' : 'Salida';
       toast(`${campoLabel} corregida`, 'success');
+      if (campo === 'horaSalida') pagosData = null;
       editarModalInstance.hide();
       await refreshRegistros();
     } catch (error) {

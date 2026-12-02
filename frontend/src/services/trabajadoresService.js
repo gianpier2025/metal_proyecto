@@ -6,7 +6,7 @@ export const trabajadoresService = {
   },
 
   async getAll() {
-    return apiRequest('/trabajadores');
+    return apiRequest('/trabajadores', { cache: false });
   },
 
   async getById(id) {
@@ -28,7 +28,17 @@ export const trabajadoresService = {
     return apiRequest(`/trabajadores/${encodeURIComponent(id)}`, { method: 'PATCH', body: data });
   },
 
-  async remove(id) {
-    return apiRequest(`/trabajadores/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  async deactivate(id) {
+    return apiRequest(`/trabajadores/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: { estado: 'Inactivo' },
+    });
+  },
+
+  async activate(id) {
+    return apiRequest(`/trabajadores/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: { estado: 'Activo' },
+    });
   },
 };

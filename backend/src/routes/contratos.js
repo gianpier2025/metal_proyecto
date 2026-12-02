@@ -85,6 +85,19 @@ router.post('/', requireRole('admin', 'rrhh'), asyncHandler(async (req, res) => 
   const fechaVencimiento = requireDate(req.body.fechaVencimiento, 'Fecha de vencimiento', true);
   if (fechaVencimiento && fechaVencimiento < fechaInicio) throw new HttpError(400, 'La fecha de vencimiento debe ser posterior al inicio.');
   const row = await withUserTransaction(req.user.id, async (db) => {
+    const trabajadorResult = await db.query('select estado from public.trabajadores where id = $1 for update', [trabajadorId]);
+    if (!trabajadorResult.rows[0]) throw new HttpError(404, 'No se encontró el trabajador seleccionado. Actualiza la lista e inténtalo de nuevo.');
+    if (String(trabajadorResult.rows[0].estado).trim().toLocaleLowerCase() === 'inactivo') {
+      throw new HttpError(400, 'No se puede registrar un contrato nuevo para un trabajador inactivo.');
+    }
+    const existing = await db.query(
+      `select ${returningFields} from public.contratos
+       where trabajador_id = $1 and modalidad = $2 and fecha_inicio = $3
+         and fecha_vencimiento is not distinct from $4::date
+       order by created_at desc limit 1`,
+      [trabajadorId, modalidad, fechaInicio, fechaVencimiento]
+    );
+    if (existing.rows[0]) return existing.rows[0];
     const result = await db.query(
       `insert into public.contratos (trabajador_id, modalidad, fecha_inicio, fecha_vencimiento)
        values ($1,$2,$3,$4) returning ${returningFields}`,
