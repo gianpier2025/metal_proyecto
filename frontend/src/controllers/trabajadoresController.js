@@ -5,6 +5,8 @@ import {
   renderExpedienteModal,
 } from '../views/trabajadoresView.js';
 import { trabajadoresService } from '../services/trabajadoresService.js';
+import { asistenciaService } from '../services/asistenciaService.js';
+import { documentosService } from '../services/documentosService.js';
 import { store } from '../utils/Store.js';
 import { toast } from '../utils/Toast.js';
 import { debounce, todayISO, escapeHTML, calcularHorasTrabajador } from '../utils/helpers.js';
@@ -44,7 +46,7 @@ export async function trabajadoresController(container) {
     tbody.querySelectorAll('.btnExpediente').forEach((btn) => {
       btn.addEventListener('click', () => {
         const t = currentTrabajadores.find((worker) => worker.id === btn.dataset.id);
-        if (t) openExpedienteModal(t);
+        if (t) openExpedienteModal(t).catch((error) => toast(error.message || 'No se pudo cargar el expediente', 'danger'));
       });
     });
     tbody.querySelectorAll('.btnEditar').forEach((btn) => {
@@ -53,11 +55,14 @@ export async function trabajadoresController(container) {
         if (t) openModal(true, t);
       });
     });
-    tbody.querySelectorAll('.btnEliminar').forEach((btn) => {
+    tbody.querySelectorAll('.btnDesactivar').forEach((btn) => {
       btn.addEventListener('click', () => {
         const t = currentTrabajadores.find((worker) => worker.id === btn.dataset.id);
-        if (t) confirmDelete(t);
+        if (t) confirmDeactivate(t);
       });
+    });
+    tbody.querySelectorAll('.btnActivar').forEach((btn) => {
+      btn.addEventListener('click', () => activateWorker(btn));
     });
   }
 }
@@ -92,6 +97,14 @@ function openModal(isEdit, trabajador = null) {
       if (feedback) feedback.textContent = '';
     });
   }
+  const phoneField = document.getElementById('trTelefono');
+  phoneField?.addEventListener('input', () => {
+    phoneField.value = phoneField.value.replace(/\D/g, '').slice(0, 9);
+  });
+  phoneField?.addEventListener('blur', () => {
+    if (phoneField.value && !/^\d{9}$/.test(phoneField.value)) phoneField.classList.add('is-invalid');
+    else phoneField.classList.remove('is-invalid');
+  });
 }
 
 async function handleConsultarDni(event) {
@@ -172,6 +185,9 @@ function handleSave(isEdit) {
   if (fields.email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email.value.trim())) {
     fields.email.classList.add('is-invalid'); valid = false;
   }
+  if (fields.telefono.value.trim() && !/^\d{9}$/.test(fields.telefono.value.trim())) {
+    fields.telefono.classList.add('is-invalid'); valid = false;
+  }
 
   if (!valid) {
     toast('Complete los campos resaltados', 'danger');
@@ -212,41 +228,67 @@ function handleSave(isEdit) {
   });
 }
 
-function confirmDelete(trabajador) {
+function confirmDeactivate(trabajador) {
   const wrapper = document.createElement('div');
   wrapper.innerHTML = `
-    <div class="modal fade" tabindex="-1" id="confirmDeleteModal">
+    <div class="modal fade" tabindex="-1" id="confirmDeactivateModal">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title"><i class="bi bi-exclamation-triangle text-danger me-2"></i>Confirmar Eliminación</h5>
+            <h5 class="modal-title"><i class="bi bi-person-slash text-warning me-2"></i>Desactivar trabajador</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
           </div>
           <div class="modal-body">
-            <p>¿Seguro que desea eliminar a <strong>${escapeHTML(trabajador.nombres)} ${escapeHTML(trabajador.apellidos)}</strong>?</p>
-            <p style="font-size: 0.8rem; color: var(--db-gray)">Esta acción también eliminará sus documentos y registros de asistencia.</p>
+            <p>¿Deseas desactivar a <strong>${escapeHTML(trabajador.nombres)} ${escapeHTML(trabajador.apellidos)}</strong>?</p>
+            <p style="font-size: 0.85rem; color: var(--db-gray)">El trabajador dejará de aparecer como activo. Sus datos, contratos y registros de asistencia se conservarán para el historial.</p>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn-db-outline" data-bs-dismiss="modal">Cancelar</button>
-            <button type="button" class="btn-db-primary" id="btnConfirmDelete" style="background: var(--db-danger)"><i class="bi bi-trash me-1"></i> Eliminar</button>
+            <button type="button" class="btn-db-primary" id="btnConfirmDeactivate"><i class="bi bi-person-slash me-1"></i> Desactivar</button>
           </div>
         </div>
       </div>
     </div>
   `;
   document.body.appendChild(wrapper.firstElementChild);
-  const modalEl = document.getElementById('confirmDeleteModal');
+  const modalEl = document.getElementById('confirmDeactivateModal');
   const modal = new bootstrap.Modal(modalEl);
   modal.show();
 
   modalEl.addEventListener('hidden.bs.modal', () => modalEl.remove());
 
-  document.getElementById('btnConfirmDelete').addEventListener('click', async () => {
-    await trabajadoresService.remove(trabajador.id);
-    toast('Trabajador eliminado', 'warning');
-    modal.hide();
-    refreshTable();
+  document.getElementById('btnConfirmDeactivate').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Desactivando...';
+    try {
+      await trabajadoresService.deactivate(trabajador.id);
+      toast('Trabajador desactivado. Su historial se conservó.', 'success');
+      modal.hide();
+      await refreshTable();
+    } catch (error) {
+      toast(error.message || 'No se pudo desactivar al trabajador', 'danger');
+      button.disabled = false;
+      button.innerHTML = '<i class="bi bi-person-slash me-1"></i> Desactivar';
+    }
   });
+}
+
+async function activateWorker(button) {
+  const trabajador = currentTrabajadores.find((worker) => worker.id === button.dataset.id);
+  if (!trabajador) return;
+
+  button.disabled = true;
+  button.innerHTML = '<span class="spinner-border spinner-border-sm"></span><span>Activando</span>';
+  try {
+    await trabajadoresService.activate(trabajador.id);
+    toast('Trabajador activado. Su historial se conservó.', 'success');
+    await refreshTable();
+  } catch (error) {
+    toast(error.message || 'No se pudo activar al trabajador', 'danger');
+    button.disabled = false;
+    button.innerHTML = '<i class="bi bi-person-check"></i><span>Activar</span>';
+  }
 }
 
 async function refreshTable() {
@@ -259,7 +301,7 @@ async function refreshTable() {
   tbody.querySelectorAll('.btnExpediente').forEach((btn) => {
     btn.addEventListener('click', () => {
       const t = currentTrabajadores.find((worker) => worker.id === btn.dataset.id);
-      if (t) openExpedienteModal(t);
+      if (t) openExpedienteModal(t).catch((error) => toast(error.message || 'No se pudo cargar el expediente', 'danger'));
     });
   });
   tbody.querySelectorAll('.btnEditar').forEach((btn) => {
@@ -268,32 +310,38 @@ async function refreshTable() {
       if (t) openModal(true, t);
     });
   });
-  tbody.querySelectorAll('.btnEliminar').forEach((btn) => {
+  tbody.querySelectorAll('.btnDesactivar').forEach((btn) => {
     btn.addEventListener('click', () => {
       const t = currentTrabajadores.find((worker) => worker.id === btn.dataset.id);
-      if (t) confirmDelete(t);
+      if (t) confirmDeactivate(t);
     });
+  });
+  tbody.querySelectorAll('.btnActivar').forEach((btn) => {
+    btn.addEventListener('click', () => activateWorker(btn));
   });
 }
 
-function openExpedienteModal(trabajador) {
+async function openExpedienteModal(trabajador) {
   if (expedienteModalInstance) {
     expedienteModalInstance.hide();
     const existing = document.getElementById('expedienteModal');
     if (existing) existing.remove();
   }
 
-  const { documentos, asistencia } = store.get();
-  const contrato = documentos.find((d) => d.trabajadorId === trabajador.id) || null;
-  const asistencias = asistencia
-    .filter((a) => a.trabajadorId === trabajador.id)
+  const [contratos, historial] = await Promise.all([
+    documentosService.getByTrabajador(trabajador.id),
+    asistenciaService.getHistorial({ q: trabajador.dni }),
+  ]);
+  const contrato = contratos[0] || null;
+  const asistencias = historial
+    .filter((record) => record.trabajadorId === trabajador.id)
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
 
   const diasRegistrados = asistencias.length;
-  const totalHoras = calcularHorasTrabajador(asistencia, trabajador.id);
-  const puntuales = asistencias.filter((a) => a.horaEntrada && a.horaEntrada <= '07:15').length;
+  const totalHoras = calcularHorasTrabajador(asistencias, trabajador.id);
+  const puntuales = asistencias.filter((a) => a.horaEntrada && a.horaEntrada.slice(0, 5) <= '08:00').length;
   const puntualidad = diasRegistrados > 0 ? Math.round((puntuales / diasRegistrados) * 100) : 0;
-  const tardanzas = asistencias.filter((a) => a.horaEntrada && a.horaEntrada > '07:15').length;
+  const tardanzas = asistencias.filter((a) => a.horaEntrada && a.horaEntrada.slice(0, 5) > '08:00').length;
 
   const wrapper = document.createElement('div');
   wrapper.innerHTML = renderExpedienteModal(trabajador, contrato, asistencias, {

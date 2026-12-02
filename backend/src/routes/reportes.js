@@ -25,7 +25,7 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
     );
     const attendance = await db.query(
       `select count(a.id)::int as presentes,
-         count(a.id) filter (where a.hora_entrada <= time '07:15')::int as puntuales
+         count(a.id) filter (where a.hora_entrada <= time '08:00')::int as puntuales
        from public.trabajadores t
        left join public.asistencias a on a.trabajador_id = t.id and a.fecha = $1
        where t.estado = 'Activo'`, [date]

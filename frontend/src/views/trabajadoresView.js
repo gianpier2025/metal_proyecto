@@ -93,9 +93,11 @@ export function renderTrabajadoresTable(tbody, emptyEl, trabajadores, canManage 
             ${canManage ? `<button class="db-action-btn db-action-edit btnEditar" data-id="${t.id}" title="Editar trabajador" aria-label="Editar trabajador">
               <i class="bi bi-pencil-square"></i><span>Editar</span>
             </button>
-            <button class="db-action-btn db-action-delete btnEliminar" data-id="${t.id}" title="Eliminar trabajador" aria-label="Eliminar trabajador">
-              <i class="bi bi-trash"></i><span>Eliminar</span>
-            </button>` : ''}
+            ${t.estado === 'Inactivo'
+              ? `<button class="db-action-btn btnActivar" type="button" data-id="${t.id}" title="Activar trabajador" aria-label="Activar trabajador"><i class="bi bi-person-check"></i><span>Activar</span></button>`
+              : `<button class="db-action-btn db-action-delete btnDesactivar" data-id="${t.id}" title="Desactivar trabajador" aria-label="Desactivar trabajador">
+                  <i class="bi bi-person-slash"></i><span>Desactivar</span>
+                </button>`}` : ''}
           </div>
         </td>
       </tr>
@@ -193,8 +195,10 @@ export function renderTrabajadorModal(isEdit = false, trabajador = null) {
                     </select>
                   </div>
                   <div class="col-md-6">
-                    <label class="db-form-label" for="trTelefono">Teléfono</label>
-                    <input type="tel" class="form-control db-form-control" id="trTelefono" autocomplete="tel" value="${trabajador?.telefono ?? ''}" placeholder="999 999 999">
+                    <label class="db-form-label" for="trTelefono">Celular</label>
+                    <input type="tel" class="form-control db-form-control" id="trTelefono" maxlength="9" inputmode="numeric" autocomplete="tel" pattern="[0-9]{9}" value="${trabajador?.telefono ?? ''}" placeholder="999999999" aria-describedby="trTelefonoAyuda">
+                    <small class="text-muted" id="trTelefonoAyuda">Ingresa 9 dígitos.</small>
+                    <div class="invalid-feedback">El celular debe tener exactamente 9 dígitos.</div>
                   </div>
                   <div class="col-md-6">
                     <label class="db-form-label" for="trEmail">Correo electrónico</label>
@@ -269,7 +273,11 @@ export function renderExpedienteModal(trabajador, contrato = null, asistencias =
     ? asistencias
         .map((a) => {
           const horas = calcularHorasRegistro(a.horaEntrada, a.horaSalida);
-          const esPuntual = a.horaEntrada ? a.horaEntrada <= '07:15' : false;
+          const horaEntrada = a.horaEntrada?.slice(0, 5) || '';
+          const esTemprano = horaEntrada && horaEntrada < '08:00';
+          const aTiempo = horaEntrada === '08:00';
+          const estadoEntrada = !horaEntrada ? 'Sin entrada' : esTemprano ? 'Temprano' : aTiempo ? 'A tiempo' : 'Tardanza';
+          const entradaPuntual = Boolean(horaEntrada && horaEntrada <= '08:00');
           return `
             <tr class="border-bottom" style="border-color: var(--db-border-light) !important;">
               <td class="fw-medium">${formatFecha(a.fecha)}</td>
@@ -277,10 +285,10 @@ export function renderExpedienteModal(trabajador, contrato = null, asistencias =
               <td class="text-muted">${formatHora(a.horaSalida)}</td>
               <td class="fw-semibold">${formatHoras(horas)}</td>
               <td>
-                <span class="db-badge bg-${esPuntual ? 'success' : 'warning'} bg-opacity-10 text-${
-            esPuntual ? 'success' : 'warning'
+                <span class="db-badge bg-${entradaPuntual ? 'success' : 'warning'} bg-opacity-10 text-${
+            entradaPuntual ? 'success' : 'warning'
           }" style="font-size: 0.68rem; padding: 0.2rem 0.45rem;">
-                  ${esPuntual ? 'Puntual' : 'Tardanza'}
+                  ${estadoEntrada}
                 </span>
               </td>
             </tr>
@@ -350,7 +358,7 @@ export function renderExpedienteModal(trabajador, contrato = null, asistencias =
                   <div class="text-uppercase text-muted fw-bold mb-2" style="font-size: 0.68rem; letter-spacing: 0.5px;">Contacto & Nómina</div>
                   
                   <div class="d-flex justify-content-between py-1 border-bottom" style="border-color: var(--db-border-light) !important;">
-                    <span class="text-muted">Teléfono</span>
+                    <span class="text-muted">Celular</span>
                     <span class="fw-semibold">${escapeHTML(trabajador.telefono || '—')}</span>
                   </div>
                   <div class="d-flex justify-content-between py-1 border-bottom" style="border-color: var(--db-border-light) !important;">

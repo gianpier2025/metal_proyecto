@@ -44,6 +44,7 @@ export async function apiRequest(path, {
   headers = {},
   rawBody = false,
   responseType = 'json',
+  cache = true,
 } = {}) {
   if (!apiBaseUrl) {
     throw new Error('Falta configurar VITE_API_BASE_URL en frontend/.env.');
@@ -54,7 +55,7 @@ export async function apiRequest(path, {
   if (sessionError) throw sessionError;
   if (!session?.access_token) throw new Error('Tu sesión expiró. Inicia sesión de nuevo.');
 
-  const cacheable = method === 'GET' && responseType === 'json';
+  const cacheable = cache && method === 'GET' && responseType === 'json';
   const cacheKey = cacheable ? `${session.access_token}:${path}` : null;
   const requestGeneration = cacheGeneration;
   if (cacheable) {

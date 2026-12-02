@@ -168,12 +168,30 @@ export function renderAsistenciaView(container, resumen, registrosHoy, selectedD
     <div class="db-tab-content" id="tabPagos">
       <div class="db-card">
         <div class="db-card-header">
-          <h5><i class="bi bi-cash-coin text-success me-2"></i>Pagos Estimados del Periodo</h5>
+          <div>
+            <h5 class="mb-1"><i class="bi bi-cash-coin text-success me-2"></i>Pagos Estimados</h5>
+            <small class="text-muted">Horas completas × tarifa por hora; si no hay tarifa, se estima desde el salario base ÷ 240 horas.</small>
+          </div>
           <button class="btn-db-accent" id="btnExportPagos">
             <i class="bi bi-download me-1"></i> Exportar Pagos
           </button>
         </div>
         <div class="db-card-body" style="padding: 0">
+          <div class="row g-2 align-items-end p-3 border-bottom">
+            <div class="col-12 col-sm-5 col-lg-4">
+              <label class="db-form-label mb-1" for="pagosDesde">Desde</label>
+              <input type="date" class="form-control db-form-control" id="pagosDesde">
+            </div>
+            <div class="col-12 col-sm-5 col-lg-4">
+              <label class="db-form-label mb-1" for="pagosHasta">Hasta</label>
+              <input type="date" class="form-control db-form-control" id="pagosHasta">
+            </div>
+            <div class="col-12 col-sm-2 col-lg-4">
+              <button type="button" class="btn-db-primary w-100" id="btnAplicarFiltroPagos">
+                <i class="bi bi-funnel me-1"></i> Aplicar
+              </button>
+            </div>
+          </div>
           <div class="table-responsive">
             <table class="table db-table mb-0">
               <thead>

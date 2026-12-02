@@ -73,6 +73,9 @@ function validateWorker(body, partial = false) {
   for (const [input, column] of [['telefono', 'telefono'], ['email', 'email'], ['direccion', 'direccion']]) {
     if (body[input] !== undefined) values[column] = body[input] ? requireNonEmptyString(body[input], input, 250) : null;
   }
+  if (values.telefono && !/^\d{9}$/.test(values.telefono)) {
+    throw new HttpError(400, 'El celular debe tener exactamente 9 dígitos.');
+  }
   return values;
 }
 
